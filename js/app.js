@@ -567,10 +567,43 @@
     if (!k.length) return render(`${nav()}<div class="card">Галерея откроется после первого занятия.</div>`);
     q = q || k[k.length - 1];
     const a = A[q];
-    render(`${nav()}<div class="chips">${k.map(x => `<button class="${x === q ? 'on' : ''}" onclick="App.gallery('${x}')">${A[x].n}</button>`).join('')}</div>
+    render(`${nav()}${window.BETA ? galleryChips(k, q) : `<div class="chips">${k.map(x => `<button class="${x === q ? 'on' : ''}" onclick="App.gallery('${x}')">${A[x].n}</button>`).join('')}</div>`}
       <div class="ghead">${portrait(q)}<h2>${a.n} <span class="muted small">${a.y} · ${M[a.m].n}</span> <span class="lv lv${E.level(q).k}">${E.level(q).icon} ${E.level(q).name}</span></h2></div>
       ${galleryNotes(a)}
       <div class="wall">${[...a.p].sort((x, y) => (x.y || 9999) - (y.y || 9999)).map(p => `<button onclick="App.lightbox('${p.id}')">${img(p, 330)}</button>`).join('')}</div>`);
+  }
+  // стенд: сортировка художников (алфавит / год смерти / порядок открытия) и поиск с подсветкой
+  const G_SORTS = { abc: 'А–Я', died: 'Год смерти', open: 'Как открывал' };
+  let gSort = localStorage.getItem('art-eye-gsort') || 'open', gFind = '';
+  const diedYear = x => +((A[x].y.match(/\d{4}/g) || []).pop() || 9999);
+  function galleryChips(k, q) {
+    const list = [...k].sort(gSort === 'abc' ? (x, y) => A[x].n.localeCompare(A[y].n, 'ru')
+      : gSort === 'died' ? (x, y) => diedYear(x) - diedYear(y) || A[x].n.localeCompare(A[y].n, 'ru')
+      : (x, y) => (E.st(x).intro || 0) - (E.st(y).intro || 0));
+    return `<div class="gbar"><div class="seg">${Object.entries(G_SORTS).map(([m, t]) =>
+        `<button class="${m === gSort ? 'on' : ''}" onclick="App._gSort('${m}','${q}')">${t}</button>`).join('')}</div>
+      <input type="search" class="gfind" placeholder="Найти художника" value="${esc(gFind)}" oninput="App._gFind(this.value)"
+        onkeydown="if(event.key==='Enter'){const b=document.querySelector('.chips .hit');if(b)b.click()}"></div>
+      <div class="chips${gFind ? ' finding' : ''}">${list.map(x => `<button data-q="${x}" class="${x === q ? 'on' : ''}" onclick="App.gallery('${x}')">${chipLabel(x)}</button>`).join('')}</div>`;
+  }
+  function chipName(x) {   // совпадение с поиском — <mark>; ё и е не различаем
+    const n = A[x].n, f = gFind.trim().toLowerCase().replace(/ё/g, 'е');
+    const i = f ? n.toLowerCase().replace(/ё/g, 'е').indexOf(f) : -1;
+    return i < 0 ? esc(n) : `${esc(n.slice(0, i))}<mark>${esc(n.slice(i, i + f.length))}</mark>${esc(n.slice(i + f.length))}`;
+  }
+  const chipLabel = x => chipName(x) + (gSort === 'died' ? ` <span class="muted small">${diedYear(x)}</span>` : '');
+  function _gSort(m, q) { gSort = m; localStorage.setItem('art-eye-gsort', m); gallery(q); }
+  function _gFind(v) {   // без перерисовки страницы, чтобы поле не теряло фокус
+    gFind = v;
+    const box = document.querySelector('.chips'); box.classList.toggle('finding', !!v.trim());
+    let first = null;
+    box.querySelectorAll('button[data-q]').forEach(b => {
+      const x = b.dataset.q, hit = chipName(x).includes('<mark>');
+      b.innerHTML = chipLabel(x);
+      b.classList.toggle('hit', hit);
+      if (hit && !first) first = b;
+    });
+    if (first) first.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   // то же, что рассказывали при знакомстве, — свёрнуто, раскрывается по нажатию
   function galleryNotes(a) {
@@ -628,7 +661,7 @@
   }
 
   window.App = {
-    home, session, exam, progress, gallery, lightbox, settings, imgErr, account, menu, showPortrait,
+    home, session, exam, progress, gallery, lightbox, _gSort, _gFind, settings, imgErr, account, menu, showPortrait,
     _auth(f, mode) {
       Sync.emailAuth(mode === 'up', f.email.value, f.pass.value).then(() => home()).catch(e => account(Sync.errText(e)));
     },

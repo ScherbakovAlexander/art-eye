@@ -278,3 +278,12 @@ img { -webkit-user-drag: none; }
 .notes summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .notes details[open] summary { margin-bottom: 6px; }
 .notes p, .notes ul { margin: 4px 0; } .notes h4 { margin: 10px 0 2px; }
+/* галерея: сортировка и поиск (стенд) */
+.gbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.seg { display: flex; } .seg button { margin: 0; min-height: 40px; padding: 6px 12px; font-size: .9em; border-radius: 0; }
+.seg button:first-child { border-radius: 8px 0 0 8px; } .seg button:last-child { border-radius: 0 8px 8px 0; }
+.seg button + button { margin-left: -1px; } .seg button.on { border-color: var(--accent); color: var(--accent); position: relative; }
+.gfind { flex: 1; min-width: 160px; min-height: 40px; font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.chips.finding button:not(.hit) { opacity: .4; }
+.chips button.hit { border-color: var(--accent); }
+.chips mark { background: var(--accent); color: var(--bg); border-radius: 3px; padding: 0 1px; }
