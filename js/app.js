@@ -567,12 +567,12 @@
     if (!k.length) return render(`${nav()}<div class="card">Галерея откроется после первого занятия.</div>`);
     q = q || k[k.length - 1];
     const a = A[q];
-    render(`${nav()}${window.BETA ? galleryChips(k, q) : `<div class="chips">${k.map(x => `<button class="${x === q ? 'on' : ''}" onclick="App.gallery('${x}')">${A[x].n}</button>`).join('')}</div>`}
+    render(`${nav()}${galleryChips(k, q)}
       <div class="ghead">${portrait(q)}<h2>${a.n} <span class="muted small">${a.y} · ${M[a.m].n}</span> <span class="lv lv${E.level(q).k}">${E.level(q).icon} ${E.level(q).name}</span></h2></div>
       ${galleryNotes(a)}
       <div class="wall">${[...a.p].sort((x, y) => (x.y || 9999) - (y.y || 9999)).map(p => `<button onclick="App.lightbox('${p.id}')">${img(p, 330)}</button>`).join('')}</div>`);
   }
-  // стенд: сортировка художников (алфавит / год смерти / порядок открытия) и поиск с подсветкой
+  // сортировка художников (алфавит / год смерти / порядок открытия) и поиск с подсветкой
   const G_SORTS = { abc: 'А–Я', died: 'Год смерти', open: 'Как открывал' };
   let gSort = localStorage.getItem('art-eye-gsort') || 'open', gFind = '';
   const diedYear = x => +((A[x].y.match(/\d{4}/g) || []).pop() || 9999);
