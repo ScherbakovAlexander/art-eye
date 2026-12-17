@@ -244,7 +244,8 @@
   const KNOWN_LOAD = 0.03;
   // стенд: выученные (знаю и выше) место в пуле не занимают — иначе каждый открытый художник навсегда отъедал
   // KNOWN_LOAD, и около сотого художника новые переставали появляться совсем
-  const poolLoad = () => known().reduce((sum, q) => sum + (BETA && level(q).k >= 4 ? 0 : Math.max(st(q).w, isDue(q) ? 0.1 : 0, KNOWN_LOAD)), 0);
+  const POOL_FREE_LV = 5;   // с какого уровня художник не занимает пул
+  const poolLoad = () => known().reduce((sum, q) => sum + (BETA && level(q).k >= POOL_FREE_LV ? 0 : Math.max(st(q).w, isDue(q) ? 0.1 : 0, KNOWN_LOAD)), 0);
   // ёмкость зависит от точности: отвечаете хорошо — в работе больше художников, плохо — меньше
   function capacity() {
     const acc = recentAccuracy();
@@ -523,7 +524,10 @@
   // поэтому, вместе с KNOWN_LOAD, новые к концу появляются реже.
   // Ошибки план не меняют: они сдвигают выученность (вес, стабильность) и скажутся на следующих занятиях.
   const PLAN_LEN = 12, NEW_SLOTS = 2;   // вопросов о новом художнике в занятии знакомства
-  const priority = q => st(q).w + 0.04 + (isDue(q) ? 0.35 : 0);
+  // стенд: неосвоенные получают надбавку — иначе выученный, но ещё не освоенный художник попадается редко
+  // и последние художники осваиваются очень долго
+  const FOCUS = 0.3;
+  const priority = q => st(q).w + 0.04 + (isDue(q) ? 0.35 : 0) + (BETA && level(q).k < 5 ? FOCUS : 0);
   function planSession(ses) {
     const k = known(), r = introReason();
     ses.len = PLAN_LEN;
@@ -693,7 +697,7 @@
     // остальные — пропорционально весу «в работе»; кому пора на повторение — с надбавкой,
     // «ушедшие» художники всё равно изредка попадаются
     const cand = k.filter(notRecent);
-    return weighted(cand, cand.map(q => st(q).w + 0.04 + (isDue(q) ? 0.35 : 0)));
+    return weighted(cand, cand.map(priority));
   }
   function nextQuestion(ses) {
     for (let tries = 0; tries < 5; tries++) {
