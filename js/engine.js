@@ -30,7 +30,7 @@
   // ---------- состояние ----------
   // новый (пустой) прогресс сразу помечаем «миграции пройдены» — иначе при втором заходе
   // миграции для старых версий срабатывают на нём (bal6 прибавлял журнал к счётчику дней ещё раз)
-  const MIGRATED = { bal2: 1, bal3: 1, bal4: 1, bal5: 1, bal6: 1, bal7: 1 };
+  const MIGRATED = { bal2: 1, bal3: 1, bal4: 1, bal5: 1, bal6: 1, bal7: 1, lv2: 1 };
   const blank = () => Object.assign(fresh(), MIGRATED);
   function fresh() {
     return {
@@ -75,6 +75,17 @@
         a.streak++; const d = day(l.t); if (!a.sDays.includes(d)) { a.sDays.push(d); if (a.sDays.length > 5) a.sDays.shift(); }
         a.lastAns = l.t;
       }
+    }
+    // окно последних ответов (для уровней стенда): из журнала; кто уже освоен по старому правилу — остаётся освоенным
+    if (!s.lv2) {
+      s.lv2 = 1;
+      const day = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      for (const q in s.artists) s.artists[q].ev = [];
+      for (const l of s.log || []) {
+        const a = s.artists[l.q]; if (!a || !['who', 'find', 'odd', 'pair'].includes(l.ty)) continue;
+        a.ev.push([l.ok ? 1 : 0, day(l.t), l.t]); if (a.ev.length > 10) a.ev.shift();
+      }
+      for (const q in s.artists) { const a = s.artists[q]; if ((a.streak || 0) >= 10 && (a.sDays || []).length >= 3 && (a.sGap || 0) >= 2) a.master = 1; }
     }
     for (const q in s.artists) { const a = s.artists[q]; if (a.w == null) a.w = a.stab < 1 ? 0.6 : a.stab < 7 ? 0.3 : 0.1; }
     return s;
@@ -127,6 +138,7 @@
   // Учитываются только вопросы, где надо узнать именно художника (кто автор, найти, лишняя, один ли).
   function evidence(q, ok, hard) {
     const s = st(q); if (!s) return;
+    (s.ev = s.ev || []).push([ok ? 1 : 0, today(), now()]); if (s.ev.length > EV_N) s.ev.shift();
     if (!ok) { s.streak = 0; s.sDays = []; s.sGap = 0; s.lastAns = now(); return; }
     const d = today();
     if (s.streak && s.lastAns) s.sGap = Math.max(s.sGap || 0, (now() - s.lastAns) / DAY);
@@ -152,13 +164,34 @@
     if (r.length >= 5 && acc(5) < 0.6) return LEVELS[2];
     return LEVELS[3];
   }
-  const level = q => levelBeta(q);
+  // стенд: уровни по окну последних ответов, а не по серии подряд — при ровной точности 85–90%
+  // серия из 10 подряд почти не держится, и одна случайная ошибка сбрасывала «освоен».
+  // освоен — EV_OK верных из последних EV_N, в 3 разных днях, первый и последний ответ окна — с разницей от 2 дней;
+  // теряется, только если среди последних EV_N ошибок не меньше LOSE_ERR (художника правда забыли).
+  // знаю — KNOW_OK верных из последних KNOW_N, в 2 разных днях.
+  const EV_N = 10, EV_OK = 8, LOSE_ERR = 5, KNOW_N = 6, KNOW_OK = 5;
+  function levelWin(q) {
+    const s = st(q); if (!s) return LEVELS[0];
+    const ev = s.ev || [], last = n => ev.slice(-n), okN = a => a.filter(x => x[0]).length;
+    const days = a => new Set(a.filter(x => x[0]).map(x => x[1])).size;
+    const w = last(EV_N);
+    if (s.master && w.length - okN(w) >= LOSE_ERR) s.master = 0;
+    if (!s.master && w.length >= EV_N && okN(w) >= EV_OK && days(w) >= 3 && (w[w.length - 1][2] - w[0][2]) / DAY >= 2) s.master = 1;
+    if (s.master) return (s.hardOk || 0) >= 10 ? LEVELS[6] : LEVELS[5];
+    const k = last(KNOW_N);
+    if (k.length >= KNOW_N && okN(k) >= KNOW_OK && days(k) >= 2) return LEVELS[4];
+    const r = s.recent || [], acc = n => r.slice(-n).reduce((a, b) => a + b, 0) / Math.max(1, r.slice(-n).length);
+    if (s.n < 3) return LEVELS[1];
+    if (r.length >= 5 && acc(5) < 0.6) return LEVELS[2];
+    return LEVELS[3];
+  }
+  const level = q => BETA ? levelWin(q) : levelBeta(q);
   const dueList = () => known().filter(q => st(q).due <= now()).sort((a, b) => overdue(b) - overdue(a));
   const overdue = q => (now() - st(q).due) / (st(q).stab * DAY);
   // доля пройденного — от уровня: новый 5%, учу 15%, повторяю 35%, знаю 70%, освоен и эксперт — 100%
   const LEVEL_SHARE = [0, 0.05, 0.15, 0.35, 0.7, 1, 1];
   function mastery() {
-    return ORDER.reduce((a, q) => a + LEVEL_SHARE[levelBeta(q).k], 0) / ORDER.length;
+    return ORDER.reduce((a, q) => a + LEVEL_SHARE[level(q).k], 0) / ORDER.length;
   }
   // серия дней подряд с занятиями (сегодняшний день может быть ещё не начат)
   function dayStreak() {
@@ -209,7 +242,9 @@
   // чем больше знакомых, тем меньше места новым. При 10 занятиях в день — ~18 новых в первый день,
   // 6–10 в первые дни, к концу 1–2 в день.
   const KNOWN_LOAD = 0.03;
-  const poolLoad = () => known().reduce((sum, q) => sum + Math.max(st(q).w, isDue(q) ? 0.1 : 0, KNOWN_LOAD), 0);
+  // стенд: выученные (знаю и выше) место в пуле не занимают — иначе каждый открытый художник навсегда отъедал
+  // KNOWN_LOAD, и около сотого художника новые переставали появляться совсем
+  const poolLoad = () => known().reduce((sum, q) => sum + (BETA && level(q).k >= 4 ? 0 : Math.max(st(q).w, isDue(q) ? 0.1 : 0, KNOWN_LOAD)), 0);
   // ёмкость зависит от точности: отвечаете хорошо — в работе больше художников, плохо — меньше
   function capacity() {
     const acc = recentAccuracy();
@@ -560,7 +595,7 @@
   const SCHOOL = { 'Россия': 'Русские художники', 'Франция': 'Французские художники', 'Италия': 'Итальянские мастера',
     'Нидерланды': 'Голландцы и фламандцы', 'Испания': 'Испанские художники', 'Германия': 'Немецкие художники', 'Англия': 'Английские художники' };
   const daysSince = q => st(q).lastAns ? (now() - st(q).lastAns) / DAY : 99;
-  const knowsWell = q => levelBeta(q).k >= 4;
+  const knowsWell = q => level(q).k >= 4;
   const partners = (q, k) => k.filter(c => c !== q && ((pairDiff(q, c) || 0) >= 0.7 || (S.conf[q + '|' + c] || 0) + (S.conf[c + '|' + q] || 0) > 0));
   const typeAcc = ts => { const r = ts.flatMap(t => skill(t).recent); return r.length < 8 ? null : r.reduce((a, b) => a + b, 0) / r.length; };
   // ready() → null (нет материала или повода) или { pool: [[художник, вес]], types: { тип: вес }, … }

@@ -253,7 +253,7 @@
     const m = E.mastery(), streak = E.dayStreak();
     return `<div class="mastery"><div class="mh"><span>Пройдено <b>${(m * 100).toFixed(m < 0.1 ? 1 : 0)}%</b></span>${streak > 1 ? `<span class="streak">🔥 ${streak} ${plural(streak, 'день', 'дня', 'дней')} подряд</span>` : ''}</div>
       <div class="bar big"><div style="width:${(m * 100).toFixed(1)}%"></div></div>
-      <div class="muted small">Художник освоен, когда вы узнаёте его 10 раз подряд в разные дни.</div></div>`;
+      <div class="muted small">${E.BETA ? 'Художник освоен, когда вы узнали его хотя бы 8 раз из последних 10, в разные дни.' : 'Художник освоен, когда вы узнаёте его 10 раз подряд в разные дни.'}</div></div>`;
   }
   const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? b : c;
 
